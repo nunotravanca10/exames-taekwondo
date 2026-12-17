@@ -331,6 +331,19 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <div class="foot">A chave fica guardada só neste aparelho. Desligar não apaga os exames.</div>
 </div></dialog>
 
+<dialog id="adlg"><div class="dlg">
+  <strong>Todos os exames: passar entre aplicações</strong>
+  <p style="margin:0;color:var(--muted)">Para <b>enviar</b>: carregue em Copiar e cole na outra aplicação. Para <b>receber</b>: cole o texto abaixo e carregue em Importar. Os exames que já existem não são repetidos.</p>
+  <textarea id="a-text" spellcheck="false" aria-label="Todos os exames" style="min-height:160px"></textarea>
+  <div class="row-btns">
+    <button class="btn primary" id="a-copy">Copiar tudo</button>
+    <button class="btn" id="a-import">Importar o texto colado</button>
+    <span class="sp"></span>
+    <button class="btn" id="a-close">Fechar</button>
+  </div>
+  <div class="msg" id="a-msg"></div>
+</div></dialog>
+
 <dialog id="dlg"><div class="dlg">
   <strong>Exportar e importar</strong>
   <div class="row-btns">
@@ -688,10 +701,10 @@ function renderHome(){
   let h='';
   if(!n&&fresh){const g=legacy();h+=`<div class="note"><span>${g.local?'Há um exame guardado por uma versão anterior neste navegador ('+g.rec.alunos.length+' atletas).':'Ainda não há exames. Pode começar com o exame de '+fdate(g.rec.meta.data).full+' da sua folha ('+g.rec.alunos.length+' atletas).'}</span><button class="btn primary" id="imp">Importar esse exame</button></div>`}
   h+=`<div class="tiles-row"><div class="sum" style="margin:0"><div class="tile"><small>Exames guardados</small><b>${n}</b></div><div class="tile"><small>Atletas registados</small><b>${at}</b></div><div class="tile"><small>Último exame</small><b style="font-size:22px">${n?fdate(L[0].meta.data).full:'—'}</b></div><div class="tile"><small>Guardado em</small><b style="font-size:22px">${storeMode==='server'?'Servidor':SYNC.token?'Aparelho + GitHub':'Este aparelho'}</b></div></div></div>`;
-  if(storeMode==='local')h+=`<div class="sync"><span class="dot ${SYNC.token?(syncErr?'err':'on'):''}"></span><span>${SYNC.token?esc(syncMsg||'Sincronização ligada'):'Sincronização desligada: os exames ficam só neste aparelho.'}</span><button class="btn" id="sy">${SYNC.token?'Sincronização':'Sincronizar entre aparelhos'}</button></div>`;
+  if(storeMode==='local')h+=`<div class="sync"><span class="dot ${SYNC.token?(syncErr?'err':'on'):''}"></span><span>${SYNC.token?esc(syncMsg||'Sincronização ligada'):'Sincronização desligada: os exames ficam só neste aparelho.'}</span><button class="btn" id="sy">${SYNC.token?'Sincronização':'Sincronizar entre aparelhos'}</button><button class="btn" id="ta">Todos os exames: copiar / importar</button></div>`;
   else if(storeNote)h+=`<div class="foot">${esc(storeNote)}</div>`;
   el.innerHTML=h;
-  const sy=$('sy');if(sy)sy.onclick=openSync;
+  const sy=$('sy');if(sy)sy.onclick=openSync;const ta=$('ta');if(ta)ta.onclick=openAll;
   const b=$('imp');if(b)b.onclick=async()=>{b.disabled=true;try{await writeExam(newId(),legacy().rec);listKind='mod';lq='';go('lists')}catch(e){b.disabled=false;b.textContent='Não foi possível importar'}};
 }
 
@@ -875,6 +888,23 @@ $('s-close').onclick=()=>$('sdlg').close();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleSync(500)});
 window.addEventListener('online',()=>scheduleSync(500));
 function openSync(){$('s-msg').textContent=SYNC.token?(syncMsg||'Ligado.'):'';$('sdlg').showModal()}
+
+/* passar todos os exames entre aplicações */
+function allJson(){return JSON.stringify({tkd:1,exams:EX})}
+function openAll(){$('a-text').value=allJson();$('a-msg').textContent=Object.keys(EX).length+' exame(s) prontos a copiar.';$('adlg').showModal()}
+$('a-close').onclick=()=>$('adlg').close();
+$('a-copy').onclick=async()=>{const t=$('a-text');t.value=allJson();try{await navigator.clipboard.writeText(t.value);$('a-msg').textContent='Copiado. Cole na outra aplicação.'}catch(e){t.select();$('a-msg').textContent='Selecione o texto e copie com Ctrl+C (ou toque longo > Copiar).'}};
+$('a-import').onclick=async()=>{
+  let n;try{n=JSON.parse($('a-text').value);if(!n||!n.exams||typeof n.exams!=='object')throw 0}catch(e){$('a-msg').textContent='Texto inválido. Cole aqui o texto copiado da outra aplicação.';return}
+  let add=0,skip=0;
+  try{for(const[id,r]of Object.entries(n.exams)){
+    if(!r||!r.meta||!Array.isArray(r.alunos))continue;
+    const dup=Object.values(EX).some(o=>JSON.stringify(o.alunos)===JSON.stringify(r.alunos)&&o.meta.data===r.meta.data);
+    if(dup||EX[id]){skip++;continue}
+    await writeExam(id,r);add++;
+  }}catch(e){$('a-msg').textContent='Não foi possível guardar tudo.';return}
+  $('a-msg').textContent=add+' exame(s) importado(s); '+skip+' já existiam.';rerender();
+};
 
 initStore();go('home');
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
