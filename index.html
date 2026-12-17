@@ -199,6 +199,11 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .pick .fld{flex:1;min-width:240px}
 .pick select{padding:10px 12px;font-size:16px}
 .stat{font-size:12px;color:var(--muted)}
+.sync{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.sync .dot{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.sync .dot.on{background:var(--good)}.sync .dot.err{background:var(--bad)}
+#sdlg ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+#sdlg input[type=password],#sdlg input[type=text]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:15px}
 .xlist{display:flex;flex-direction:column;gap:8px}
 .xrow{display:grid;grid-template-columns:1fr auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;align-items:stretch}
 .xrow .xrm{display:grid;grid-template-columns:140px 1fr auto;gap:14px;align-items:center;text-align:left;border:0;background:transparent;padding:12px 16px}
@@ -305,6 +310,25 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <canvas id="cbig" aria-label="Certificado"></canvas>
   <div class="row-btns"><button class="btn primary" id="c-save" hidden>Guardar PNG</button><span class="sp"></span><button class="btn" id="c-close">Fechar</button></div>
   <div class="msg" id="c-msg"></div>
+</div></dialog>
+
+<dialog id="sdlg"><div class="dlg">
+  <strong>Sincronizar entre aparelhos</strong>
+  <p style="margin:0;color:var(--muted)">Os exames são guardados num ficheiro privado (Gist) da sua conta do GitHub e ficam iguais no telemóvel e no computador. Faça isto uma vez em cada aparelho, com a mesma chave.</p>
+  <ol>
+    <li><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Exames%20Taekwondo" target="_blank" rel="noopener">Abra esta ligação</a> (cria uma chave só com permissão "gist"). Em "Expiration" escolha "No expiration" e carregue em "Generate token".</li>
+    <li>Copie a chave que aparece (começa por <code>ghp_</code>) e cole-a abaixo.</li>
+  </ol>
+  <label class="fld">Chave do GitHub<input id="s-token" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…"></label>
+  <div class="row-btns">
+    <button class="btn primary" id="s-save">Ligar e sincronizar</button>
+    <button class="btn" id="s-now">Sincronizar agora</button>
+    <button class="btn danger" id="s-off">Desligar neste aparelho</button>
+    <span class="sp"></span>
+    <button class="btn" id="s-close">Fechar</button>
+  </div>
+  <div class="msg" id="s-msg"></div>
+  <div class="foot">A chave fica guardada só neste aparelho. Desligar não apaga os exames.</div>
 </div></dialog>
 
 <dialog id="dlg"><div class="dlg">
@@ -615,18 +639,19 @@ async function flush(){
   wBusy=true;
   try{
     if(storeMode==='server')await DB.doc('exames/'+id).set(clone(rec));
-    EX[id]=clone(rec);if(storeMode!=='server')localSave();
-    lastJ=j;setStatus('Guardado');
+    rec.upd=Date.now();EX[id]=clone(rec);if(storeMode!=='server')localSave();
+    lastJ=j;setStatus('Guardado');scheduleSync();
   }catch(e){setStatus('Não foi possível guardar. Tente outra vez.')}
   wBusy=false;
 }
 async function writeExam(id,rec){
+  rec.upd=Date.now();
   if(storeMode==='server')await DB.doc('exames/'+id).set(clone(rec));
-  EX[id]=clone(rec);if(storeMode!=='server')localSave();
+  EX[id]=clone(rec);if(storeMode!=='server')localSave();scheduleSync();
 }
 async function delExam(id){
   if(storeMode==='server')await DB.doc('exames/'+id).delete();
-  delete EX[id];if(storeMode!=='server')localSave();
+  delete EX[id];DEL[id]=Date.now();saveSync();if(storeMode!=='server')localSave();scheduleSync();
 }
 async function initStore(){
   let db=null;
@@ -638,7 +663,7 @@ async function initStore(){
       clearTimeout(tm);const m={};sn.docs.forEach(d=>{m[d.id]=clone(d.data())});
       EX=m;loaded=true;fresh=!sn.metadata.fromCache;storeNote='';rerender()},
       e=>{loaded=true;fresh=false;storeNote='Erro de ligação ao servidor. Os exames podem não estar atualizados.';rerender()});
-  }else{storeMode='local';localLoad();loaded=true;fresh=true;storeNote='Os exames ficam guardados só neste navegador.';rerender()}
+  }else{storeMode='local';localLoad();loadSync();loaded=true;fresh=true;storeNote='Os exames ficam guardados só neste aparelho.';rerender();if(SYNC.token)syncNow()}
 }
 function go(v){
   view=v;
@@ -662,9 +687,11 @@ function renderHome(){
   const L=exList(),n=L.length,at=L.reduce((p,e)=>p+(e.alunos||[]).length,0);
   let h='';
   if(!n&&fresh){const g=legacy();h+=`<div class="note"><span>${g.local?'Há um exame guardado por uma versão anterior neste navegador ('+g.rec.alunos.length+' atletas).':'Ainda não há exames. Pode começar com o exame de '+fdate(g.rec.meta.data).full+' da sua folha ('+g.rec.alunos.length+' atletas).'}</span><button class="btn primary" id="imp">Importar esse exame</button></div>`}
-  h+=`<div class="tiles-row"><div class="sum" style="margin:0"><div class="tile"><small>Exames guardados</small><b>${n}</b></div><div class="tile"><small>Atletas registados</small><b>${at}</b></div><div class="tile"><small>Último exame</small><b style="font-size:22px">${n?fdate(L[0].meta.data).full:'—'}</b></div><div class="tile"><small>Guardado em</small><b style="font-size:22px">${storeMode==='server'?'Servidor':'Navegador'}</b></div></div></div>`;
-  if(storeNote)h+=`<div class="foot">${esc(storeNote)}</div>`;
+  h+=`<div class="tiles-row"><div class="sum" style="margin:0"><div class="tile"><small>Exames guardados</small><b>${n}</b></div><div class="tile"><small>Atletas registados</small><b>${at}</b></div><div class="tile"><small>Último exame</small><b style="font-size:22px">${n?fdate(L[0].meta.data).full:'—'}</b></div><div class="tile"><small>Guardado em</small><b style="font-size:22px">${storeMode==='server'?'Servidor':SYNC.token?'Aparelho + GitHub':'Este aparelho'}</b></div></div></div>`;
+  if(storeMode==='local')h+=`<div class="sync"><span class="dot ${SYNC.token?(syncErr?'err':'on'):''}"></span><span>${SYNC.token?esc(syncMsg||'Sincronização ligada'):'Sincronização desligada: os exames ficam só neste aparelho.'}</span><button class="btn" id="sy">${SYNC.token?'Sincronização':'Sincronizar entre aparelhos'}</button></div>`;
+  else if(storeNote)h+=`<div class="foot">${esc(storeNote)}</div>`;
   el.innerHTML=h;
+  const sy=$('sy');if(sy)sy.onclick=openSync;
   const b=$('imp');if(b)b.onclick=async()=>{b.disabled=true;try{await writeExam(newId(),legacy().rec);listKind='mod';lq='';go('lists')}catch(e){b.disabled=false;b.textContent='Não foi possível importar'}};
 }
 
@@ -776,12 +803,78 @@ function openExam(id,ro,from){
 }
 async function leaveExam(){
   clearTimeout(wTimer);while(wBusy)await sleep(50);await flush();while(wBusy)await sleep(50);
-  D=null;RO=false;go(lastView==='lists'?'lists':'home');
+  D=null;RO=false;go(lastView==='lists'?'lists':'home');scheduleSync();
 }
 $('b-home').onclick=()=>{if(view==='exam')leaveExam();else go('home')};
 $('d-ins').onclick=()=>go('new');
 $('d-mod').onclick=()=>{listKind='mod';lq='';shellKey='';go('lists')};
 $('d-con').onclick=()=>{listKind='cons';consTab='ath';athKey=null;lq='';shellKey='';go('lists')};
+
+/* ===== sincronização por Gist privado ===== */
+const SK='tkd-sync-v1',DK='tkd-del-v1',GFILE='exames-taekwondo.json';
+let SYNC={token:'',gist:'',last:0},DEL={},syncBusy=false,syncTm=null,syncMsg='',syncErr=false;
+function loadSync(){
+  try{SYNC=Object.assign({token:'',gist:'',last:0},JSON.parse(localStorage.getItem(SK))||{})}catch(e){}
+  try{DEL=JSON.parse(localStorage.getItem(DK))||{}}catch(e){DEL={}}
+}
+function saveSync(){try{localStorage.setItem(SK,JSON.stringify(SYNC));localStorage.setItem(DK,JSON.stringify(DEL))}catch(e){}}
+async function gh(path,opt={}){
+  const r=await fetch('https://api.github.com'+path,{...opt,headers:{'Authorization':'Bearer '+SYNC.token,'Accept':'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(!r.ok){const e=new Error('gh '+r.status);e.status=r.status;throw e}
+  return r.json();
+}
+async function findGist(){
+  for(let pg=1;pg<=5;pg++){
+    const l=await gh('/gists?per_page=100&page='+pg);
+    const f=l.find(g=>g.files&&g.files[GFILE]);if(f)return f.id;
+    if(l.length<100)break;
+  }
+  return null;
+}
+function mergeData(re){
+  const rx=re.exams||{},rd=re.deleted||{},ids=new Set([...Object.keys(EX),...Object.keys(rx),...Object.keys(DEL),...Object.keys(rd)]),oe={},od={};
+  ids.forEach(id=>{
+    const a=EX[id],b=rx[id],dt=Math.max(DEL[id]||0,rd[id]||0);
+    const best=!a?b:!b?a:((a.upd||0)>=(b.upd||0)?a:b);
+    if(best&&(!dt||(best.upd||0)>dt))oe[id]=best;else if(dt)od[id]=dt;
+  });
+  return{exams:oe,deleted:od};
+}
+function setSyncMsg(t,err){syncMsg=t;syncErr=!!err;if($('s-msg'))$('s-msg').textContent=t;if(view==='home')renderHome()}
+const hhmm=t=>new Date(t).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'});
+async function syncNow(){
+  if(!SYNC.token||syncBusy||storeMode!=='local')return;
+  syncBusy=true;setSyncMsg('A sincronizar…');
+  try{
+    await flush();
+    let id=SYNC.gist,remote={exams:{},deleted:{}};
+    if(!id)id=await findGist();
+    if(id){
+      const g=await gh('/gists/'+id),f=g.files&&g.files[GFILE];
+      if(f){let txt=f.content;if(f.truncated)txt=await(await fetch(f.raw_url)).text();try{remote=JSON.parse(txt)||remote}catch(e){}}
+    }
+    const m=mergeData(remote);
+    const same=JSON.stringify(m)===JSON.stringify({exams:remote.exams||{},deleted:remote.deleted||{}});
+    EX=clone(m.exams);DEL=m.deleted;localSave();
+    const body=JSON.stringify({files:{[GFILE]:{content:JSON.stringify({v:1,exams:m.exams,deleted:m.deleted})}}});
+    if(!id){const c=await gh('/gists',{method:'POST',body:JSON.stringify({description:'Exames de Taekwondo (dados da app)',public:false,files:{[GFILE]:{content:JSON.stringify({v:1,exams:m.exams,deleted:m.deleted})}}})});id=c.id}
+    else if(!same)await gh('/gists/'+id,{method:'PATCH',body});
+    SYNC.gist=id;SYNC.last=Date.now();saveSync();
+    setSyncMsg('Sincronizado às '+hhmm(SYNC.last));
+  }catch(e){
+    setSyncMsg(e.status===401?'A chave não é válida. Crie uma nova e cole-a de novo.':e.status===403||e.status===404?'A chave não tem permissão "gist" ou o ficheiro já não existe.':'Sem ligação. Os exames ficam neste aparelho e sincronizam mais tarde.',true);
+  }
+  syncBusy=false;
+  if(view==='home'||view==='lists')rerender();
+}
+function scheduleSync(ms=4000){if(!SYNC.token||storeMode!=='local')return;clearTimeout(syncTm);syncTm=setTimeout(syncNow,ms)}
+$('s-save').onclick=async()=>{const t=$('s-token').value.trim();if(!t){$('s-msg').textContent='Cole a chave do GitHub.';return}SYNC.token=t;SYNC.gist='';saveSync();$('s-token').value='';await syncNow()};
+$('s-now').onclick=()=>{if(!SYNC.token){$('s-msg').textContent='Ligue primeiro com a chave do GitHub.';return}syncNow()};
+$('s-off').onclick=()=>{SYNC={token:'',gist:'',last:0};saveSync();setSyncMsg('Sincronização desligada neste aparelho.')};
+$('s-close').onclick=()=>$('sdlg').close();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleSync(500)});
+window.addEventListener('online',()=>scheduleSync(500));
+function openSync(){$('s-msg').textContent=SYNC.token?(syncMsg||'Ligado.'):'';$('sdlg').showModal()}
 
 initStore();go('home');
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
