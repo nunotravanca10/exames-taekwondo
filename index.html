@@ -998,6 +998,7 @@ async function tryUnlock(){
   try{
     const v=await openVault(pin);VAULT={key:v.key,salt:v.salt};
     EX=v.d.ex||{};SYNC=Object.assign({token:'',gist:'',last:0},v.d.sync);DEL=v.d.del||{};
+    if(!SYNC.pin){const ps=crypto.getRandomValues(new Uint8Array(16)),h=await vHash(pin,ps);SYNC.pin={s:b64(ps),h,t:0};SYNC.pinAck=h;persist()}
     localStorage.removeItem(FK);$('lock').hidden=true;afterOpen();
   }catch(e){
     st.n=(st.n||0)+1;if(st.n>=5){st.until=Date.now()+5*60000;st.n=0}
