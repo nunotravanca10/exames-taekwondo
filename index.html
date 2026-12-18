@@ -199,6 +199,10 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .pick .fld{flex:1;min-width:240px}
 .pick select{padding:10px 12px;font-size:16px}
 .stat{font-size:12px;color:var(--muted)}
+#lock{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+#lock .box{width:min(340px,100%);display:flex;flex-direction:column;gap:12px;text-align:center}
+#lock input,#pdlg input{width:100%;background:var(--panel,var(--bg));border:1px solid var(--line);border-radius:10px;padding:12px;font-size:22px;text-align:center;letter-spacing:.3em}
+#lock .m,#p-msg{min-height:1.2em;font-size:13px;color:var(--muted)}
 .sync{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .sync .dot{width:9px;height:9px;border-radius:50%;background:var(--line)}
 .sync .dot.on{background:var(--good)}.sync .dot.err{background:var(--bad)}
@@ -310,6 +314,31 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <canvas id="cbig" aria-label="Certificado"></canvas>
   <div class="row-btns"><button class="btn primary" id="c-save" hidden>Guardar PNG</button><span class="sp"></span><button class="btn" id="c-close">Fechar</button></div>
   <div class="msg" id="c-msg"></div>
+</div></dialog>
+
+<div id="lock" hidden><div class="box">
+  <strong style="font-size:20px">Exames de taekwondo</strong>
+  <div style="color:var(--muted)">Introduza o PIN para abrir</div>
+  <input id="l-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN">
+  <button class="btn primary" id="l-go">Entrar</button>
+  <div class="m" id="l-msg"></div>
+  <button class="btn" id="l-forgot">Esqueci o PIN</button>
+</div></div>
+
+<dialog id="pdlg"><div class="dlg">
+  <strong>PIN de acesso (neste aparelho)</strong>
+  <p style="margin:0;color:var(--muted)" id="p-info"></p>
+  <div id="p-off">
+    <input id="p-new" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Novo PIN (4 a 8 dígitos)" aria-label="Novo PIN">
+    <input id="p-new2" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Repetir PIN" aria-label="Repetir PIN" style="margin-top:8px">
+    <div class="row-btns" style="margin-top:8px"><button class="btn primary" id="p-on">Ativar PIN</button></div>
+  </div>
+  <div id="p-on-box">
+    <input id="p-cur" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN atual" aria-label="PIN atual">
+    <div class="row-btns" style="margin-top:8px"><button class="btn" id="p-lock">Bloquear agora</button><button class="btn danger" id="p-disable">Desligar PIN</button></div>
+  </div>
+  <div class="row-btns"><span class="sp"></span><button class="btn" id="p-close">Fechar</button></div>
+  <div id="p-msg"></div>
 </div></dialog>
 
 <dialog id="sdlg"><div class="dlg">
@@ -638,7 +667,19 @@ const todayIso=()=>new Date().toLocaleDateString('sv');
 const newId=()=>'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const exList=()=>Object.keys(EX).map(id=>({id,...EX[id]})).sort((a,b)=>String(b.meta.data).localeCompare(String(a.meta.data)));
 function localLoad(){try{EX=JSON.parse(localStorage.getItem(LKEY))||{}}catch(e){EX={}}}
-function localSave(){try{localStorage.setItem(LKEY,JSON.stringify(EX))}catch(e){}}
+/* PIN: cifra os dados deste aparelho (AES-GCM, chave derivada do PIN) */
+const VK='tkd-vault-v1',FK='tkd-vault-fail';
+let VAULT={key:null,salt:null},pq=Promise.resolve();
+const vaultOn=()=>!!localStorage.getItem(VK);
+const b64=u=>{u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const ub=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function deriveKey(pin,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function openVault(pin){const o=JSON.parse(localStorage.getItem(VK)),salt=ub(o.s),key=await deriveKey(pin,salt);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(o.i)},key,ub(o.c));return{key,salt,d:JSON.parse(new TextDecoder().decode(pt))}}
+function persist(){
+  if(VAULT.key){pq=pq.then(async()=>{try{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},VAULT.key,new TextEncoder().encode(JSON.stringify({ex:EX,sync:SYNC,del:DEL})));localStorage.setItem(VK,JSON.stringify({s:b64(VAULT.salt),i:b64(iv),c:b64(ct)}));[LKEY,SK,DK].forEach(k=>localStorage.removeItem(k))}catch(e){}})}
+  else if(!vaultOn()){try{localStorage.setItem(LKEY,JSON.stringify(EX));localStorage.setItem(SK,JSON.stringify(SYNC));localStorage.setItem(DK,JSON.stringify(DEL))}catch(e){}}
+}
+function localSave(){persist()}
 function setStatus(t){const x=$('status');if(x)x.textContent=t}
 function save(){
   if(!D||RO)return;
@@ -678,8 +719,9 @@ async function initStore(){
       clearTimeout(tm);const m={};sn.docs.forEach(d=>{m[d.id]=clone(d.data())});
       EX=m;loaded=true;fresh=!sn.metadata.fromCache;storeNote='';rerender()},
       e=>{loaded=true;fresh=false;storeNote='Erro de ligação ao servidor. Os exames podem não estar atualizados.';rerender()});
-  }else{storeMode='local';localLoad();loadSync();loaded=true;fresh=true;storeNote='Os exames ficam guardados só neste aparelho.';rerender();if(SYNC.token)syncNow()}
+  }else{storeMode='local';if(vaultOn()){showLock();return}localLoad();loadSync();afterOpen()}
 }
+function afterOpen(){loaded=true;fresh=true;storeNote='Os exames ficam guardados só neste aparelho.';rerender();if(SYNC.token)syncNow()}
 function go(v){
   view=v;
   ['home','new','lists','exam'].forEach(n=>$(n).hidden=n!==v);
@@ -703,10 +745,10 @@ function renderHome(){
   let h='';
   if(!n&&fresh){const g=legacy();h+=`<div class="note"><span>${g.local?'Há um exame guardado por uma versão anterior neste navegador ('+g.rec.alunos.length+' atletas).':'Ainda não há exames. Pode começar com o exame de '+fdate(g.rec.meta.data).full+' da sua folha ('+g.rec.alunos.length+' atletas).'}</span><button class="btn primary" id="imp">Importar esse exame</button></div>`}
   h+=`<div class="tiles-row"><div class="sum" style="margin:0"><div class="tile"><small>Exames guardados</small><b>${n}</b></div><div class="tile"><small>Atletas registados</small><b>${at}</b></div><div class="tile"><small>Último exame</small><b style="font-size:22px">${n?fdate(L[0].meta.data).full:'—'}</b></div><div class="tile"><small>Guardado em</small><b style="font-size:22px">${storeMode==='server'?'Servidor':SYNC.token?'Aparelho + GitHub':'Este aparelho'}</b></div></div></div>`;
-  if(storeMode==='local')h+=`<div class="sync"><span class="dot ${SYNC.token?(syncErr?'err':'on'):''}"></span><span>${SYNC.token?esc(syncMsg||'Sincronização ligada'):'Sincronização desligada: os exames ficam só neste aparelho.'}</span><button class="btn" id="sy">${SYNC.token?'Sincronização':'Sincronizar entre aparelhos'}</button><button class="btn" id="ta">Todos os exames: copiar / importar</button></div>`;
+  if(storeMode==='local')h+=`<div class="sync"><span class="dot ${SYNC.token?(syncErr?'err':'on'):''}"></span><span>${SYNC.token?esc(syncMsg||'Sincronização ligada'):'Sincronização desligada: os exames ficam só neste aparelho.'}</span><button class="btn" id="sy">${SYNC.token?'Sincronização':'Sincronizar entre aparelhos'}</button><button class="btn" id="ta">Todos os exames: copiar / importar</button><button class="btn" id="pn">${vaultOn()?'PIN: ligado':'PIN de acesso'}</button></div>`;
   else if(storeNote)h+=`<div class="foot">${esc(storeNote)}</div>`;
   el.innerHTML=h;
-  const sy=$('sy');if(sy)sy.onclick=openSync;const ta=$('ta');if(ta)ta.onclick=openAll;
+  const sy=$('sy');if(sy)sy.onclick=openSync;const ta=$('ta');if(ta)ta.onclick=openAll;const pn=$('pn');if(pn)pn.onclick=openPin;
   const b=$('imp');if(b)b.onclick=async()=>{b.disabled=true;try{await writeExam(newId(),legacy().rec);listKind='mod';lq='';go('lists')}catch(e){b.disabled=false;b.textContent='Não foi possível importar'}};
 }
 
@@ -832,7 +874,7 @@ function loadSync(){
   try{SYNC=Object.assign({token:'',gist:'',last:0},JSON.parse(localStorage.getItem(SK))||{})}catch(e){}
   try{DEL=JSON.parse(localStorage.getItem(DK))||{}}catch(e){DEL={}}
 }
-function saveSync(){try{localStorage.setItem(SK,JSON.stringify(SYNC));localStorage.setItem(DK,JSON.stringify(DEL))}catch(e){}}
+function saveSync(){persist()}
 async function gh(path,opt={}){
   const r=await fetch('https://api.github.com'+path,{...opt,headers:{'Authorization':'Bearer '+SYNC.token,'Accept':'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})}});
   if(!r.ok){const e=new Error('gh '+r.status);e.status=r.status;throw e}
@@ -907,6 +949,58 @@ $('a-import').onclick=async()=>{
     await writeExam(id,r);add++;
   }}catch(e){$('a-msg').textContent='Não foi possível guardar tudo.';return}
   $('a-msg').textContent=add+' exame(s) importado(s); '+skip+' já existiam.';rerender();
+};
+
+/* ===== bloqueio por PIN ===== */
+function failSt(){try{return JSON.parse(localStorage.getItem(FK))||{n:0,until:0}}catch(e){return{n:0,until:0}}}
+function showLock(){$('lock').hidden=false;$('l-pin').value='';$('l-msg').textContent='';setTimeout(()=>$('l-pin').focus(),50)}
+async function tryUnlock(){
+  const pin=$('l-pin').value,st=failSt(),now=Date.now();
+  if(st.until>now){$('l-msg').textContent='Demasiadas tentativas. Tente daqui a '+Math.ceil((st.until-now)/60000)+' min.';return}
+  if(!pin)return;$('l-go').disabled=true;$('l-msg').textContent='A abrir…';
+  try{
+    const v=await openVault(pin);VAULT={key:v.key,salt:v.salt};
+    EX=v.d.ex||{};SYNC=Object.assign({token:'',gist:'',last:0},v.d.sync);DEL=v.d.del||{};
+    localStorage.removeItem(FK);$('lock').hidden=true;afterOpen();
+  }catch(e){
+    st.n=(st.n||0)+1;if(st.n>=5){st.until=Date.now()+5*60000;st.n=0}
+    localStorage.setItem(FK,JSON.stringify(st));
+    $('l-msg').textContent=st.until>Date.now()?'Demasiadas tentativas. Aguarde 5 minutos.':'PIN errado.';$('l-pin').value='';
+  }
+  $('l-go').disabled=false;
+}
+$('l-go').onclick=tryUnlock;$('l-pin').onkeydown=e=>{if(e.key==='Enter')tryUnlock()};
+$('l-forgot').onclick=()=>{
+  if(!confirm('Apagar os dados guardados neste aparelho? Os exames que já foram sincronizados com o GitHub não se perdem: ligue de novo com o código de ligação.'))return;
+  [VK,FK,LKEY,SK,DK].forEach(k=>localStorage.removeItem(k));location.reload();
+};
+async function lockNow(){await pq;location.reload()}
+let hiddenAt=0;
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden')hiddenAt=Date.now();
+  else if(VAULT.key&&hiddenAt&&Date.now()-hiddenAt>120000)lockNow();
+});
+function openPin(){
+  const on=vaultOn();$('p-off').hidden=on;$('p-on-box').hidden=!on;$('p-msg').textContent='';
+  ['p-new','p-new2','p-cur'].forEach(i=>$(i).value='');
+  $('p-info').textContent=on?'O PIN está ligado. A app bloqueia sozinha depois de 2 minutos fora do ecrã.':'Com PIN, os exames e a chave do GitHub ficam cifrados neste aparelho e a app pede o PIN ao abrir. Cada aparelho tem o seu PIN. Use 6 dígitos ou mais.';
+  $('pdlg').showModal();
+}
+$('p-close').onclick=()=>$('pdlg').close();
+$('p-on').onclick=async()=>{
+  const a=$('p-new').value,b=$('p-new2').value;
+  if(!/^\d{4,8}$/.test(a)){$('p-msg').textContent='O PIN tem de ter 4 a 8 dígitos.';return}
+  if(a!==b){$('p-msg').textContent='Os dois PIN não coincidem.';return}
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  VAULT={key:await deriveKey(a,salt),salt};persist();await pq;
+  localStorage.removeItem('tkd-exames-v1');
+  $('p-msg').textContent='PIN ativado.';setTimeout(()=>{$('pdlg').close();rerender()},700);
+};
+$('p-lock').onclick=lockNow;
+$('p-disable').onclick=async()=>{
+  try{await openVault($('p-cur').value)}catch(e){$('p-msg').textContent='PIN errado.';return}
+  VAULT={key:null,salt:null};localStorage.removeItem(VK);persist();
+  $('p-msg').textContent='PIN desligado.';setTimeout(()=>{$('pdlg').close();rerender()},700);
 };
 
 initStore();go('home');
