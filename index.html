@@ -164,6 +164,10 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .hero{margin:22px 0 18px}
 .hero h2,.panel h2{font-family:var(--f-display);font-weight:400;font-size:34px;letter-spacing:.04em;margin:0 0 4px;line-height:1.1}
 .hero p,.panel>p{margin:0;color:var(--muted);max-width:60ch}
+.sec-h{font-family:var(--f-display);letter-spacing:.12em;font-size:15px;color:var(--muted);margin:22px 0 -6px}
+.atl-t{min-width:0;width:100%}.atl-t td,.atl-t th{padding:6px 8px}.atl-t input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:15px}.atl-t td.i{text-align:center;font-weight:700;white-space:nowrap}.atl-t td.nn{color:var(--muted);width:34px}
+@media (max-width:640px){.atl-t thead{display:none}.atl-t,.atl-t tbody{display:block}.atl-t tr{display:grid;grid-template-columns:26px 1fr auto;gap:8px;padding:12px 10px;border-bottom:1px solid var(--line)}.atl-t td{padding:0;display:block;border:0}.atl-t td:nth-child(2){grid-column:2/4}.atl-t td:nth-child(3){grid-column:2}.atl-t td.i{grid-column:3;align-self:center}.atl-t td:nth-child(5){grid-column:2/4;text-align:right}.atl-t td:nth-child(5) .btn{padding:5px 11px;font-size:13px}}
+.atl-w{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .doors{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}
 .door{--c:var(--red);position:relative;overflow:hidden;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:0;display:flex;flex-direction:column;min-height:250px;transition:transform .18s,box-shadow .18s}
 .door:hover{transform:translateY(-4px);box-shadow:6px 6px 0 var(--c);border-color:var(--ink)}
@@ -172,7 +176,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .door h3{font-family:var(--f-display);font-weight:400;font-size:30px;letter-spacing:.05em;margin:22px 22px 8px;line-height:1.05}
 .door p{margin:0 22px 22px;color:var(--muted);max-width:30ch}
 .door .go{margin:auto 22px 20px;font-weight:700;color:var(--c)}
-.door.d2{--c:var(--blue)}.door.d3{--c:var(--gold)}
+.door.d4{--c:#2e7d4f}.door.d2{--c:var(--blue)}.door.d3{--c:var(--gold)}
 .hinfo{display:flex;flex-direction:column;gap:12px}
 .note{background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 .foot{font-size:12px;color:var(--muted);letter-spacing:.04em}
@@ -262,6 +266,11 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 
   <main id="home" class="view">
     <div class="hero"><h2>O que quer fazer?</h2><p>Cada exame fica guardado na sua data, com os atletas que lá lançar.</p></div>
+    <div class="sec-h">ATLETAS</div>
+    <div class="doors">
+      <button class="door d4" id="d-atl"><span class="band"></span><span class="han" aria-hidden="true">선수</span><h3>ATLETAS</h3><p>Lista dos atletas com nome, data de nascimento e idade automática.</p><span class="go">Ver atletas →</span></button>
+    </div>
+    <div class="sec-h">EXAMES</div>
     <div class="doors">
       <button class="door d1" id="d-ins"><span class="band"></span><span class="han" aria-hidden="true">등록</span><h3>INSERIR</h3><p>Criar um exame numa data e lançar as notas dos atletas.</p><span class="go">Novo exame →</span></button>
       <button class="door d2" id="d-mod"><span class="band"></span><span class="han" aria-hidden="true">수정</span><h3>MODIFICAR / ELIMINAR</h3><p>Corrigir notas, acrescentar atletas ou apagar um exame.</p><span class="go">Escolher exame →</span></button>
@@ -284,6 +293,8 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   </section>
 
   <section id="lists" class="view" hidden></section>
+
+  <section id="atl" class="view" hidden></section>
 
   <div id="exam" hidden>
   <section class="sum" id="sum" aria-label="Resumo do exame"></section>
@@ -681,9 +692,10 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const todayIso=()=>new Date().toLocaleDateString('sv');
 const newId=()=>'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const exList=()=>Object.keys(EX).map(id=>({id,...EX[id]})).sort((a,b)=>String(b.meta.data).localeCompare(String(a.meta.data)));
-function localLoad(){try{EX=JSON.parse(localStorage.getItem(LKEY))||{}}catch(e){EX={}}}
+function localLoad(){try{EX=JSON.parse(localStorage.getItem(LKEY))||{}}catch(e){EX={}}try{ATL=JSON.parse(localStorage.getItem(AK))||{}}catch(e){ATL={}}}
 /* PIN: cifra os dados deste aparelho (AES-GCM, chave derivada do PIN) */
 const VK='tkd-vault-v1',FK='tkd-vault-fail';
+let ATL={};const AK='tkd-atletas-v1';
 let VAULT={key:null,salt:null},pq=Promise.resolve();
 const vaultOn=()=>!!localStorage.getItem(VK);
 const b64=u=>{u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
@@ -691,8 +703,8 @@ const ub=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 async function deriveKey(pin,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 async function openVault(pin){const o=JSON.parse(localStorage.getItem(VK)),salt=ub(o.s),key=await deriveKey(pin,salt);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(o.i)},key,ub(o.c));return{key,salt,d:JSON.parse(new TextDecoder().decode(pt))}}
 function persist(){
-  if(VAULT.key){pq=pq.then(async()=>{try{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},VAULT.key,new TextEncoder().encode(JSON.stringify({ex:EX,sync:SYNC,del:DEL})));localStorage.setItem(VK,JSON.stringify({s:b64(VAULT.salt),i:b64(iv),c:b64(ct)}));[LKEY,SK,DK].forEach(k=>localStorage.removeItem(k))}catch(e){}})}
-  else if(!vaultOn()){try{localStorage.setItem(LKEY,JSON.stringify(EX));localStorage.setItem(SK,JSON.stringify(SYNC));localStorage.setItem(DK,JSON.stringify(DEL))}catch(e){}}
+  if(VAULT.key){pq=pq.then(async()=>{try{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},VAULT.key,new TextEncoder().encode(JSON.stringify({ex:EX,at:ATL,sync:SYNC,del:DEL})));localStorage.setItem(VK,JSON.stringify({s:b64(VAULT.salt),i:b64(iv),c:b64(ct)}));[LKEY,SK,DK,AK].forEach(k=>localStorage.removeItem(k))}catch(e){}})}
+  else if(!vaultOn()){try{localStorage.setItem(LKEY,JSON.stringify(EX));localStorage.setItem(AK,JSON.stringify(ATL));localStorage.setItem(SK,JSON.stringify(SYNC));localStorage.setItem(DK,JSON.stringify(DEL))}catch(e){}}
 }
 function localSave(){persist()}
 function setStatus(t){const x=$('status');if(x)x.textContent=t}
@@ -739,14 +751,14 @@ async function initStore(){
 function afterOpen(){loaded=true;fresh=true;storeNote='Os exames ficam guardados só neste aparelho.';rerender();if(SYNC.token)syncNow()}
 function go(v){
   view=v;
-  ['home','new','lists','exam'].forEach(n=>$(n).hidden=n!==v);
+  ['home','new','lists','atl','exam'].forEach(n=>$(n).hidden=n!==v);
   $('b-home').hidden=v==='home';$('meta').hidden=v!=='exam';
   document.body.classList.toggle('ro',v==='exam'&&RO);
-  $('sub-brand').textContent={home:'Exames de graduação',new:'Inserir exame',lists:listKind==='mod'?'Modificar ou eliminar':'Consultar exames',exam:RO?'Consulta de exame':'Exame em edição'}[v];
+  $('sub-brand').textContent={home:'Exames de graduação',atl:'Atletas',new:'Inserir exame',lists:listKind==='mod'?'Modificar ou eliminar':'Consultar exames',exam:RO?'Consulta de exame':'Exame em edição'}[v];
   if(v==='new')renderNew();else rerender();
   window.scrollTo(0,0);
 }
-function rerender(){if(view==='home')renderHome();else if(view==='lists')renderLists()}
+function rerender(){if(view==='home')renderHome();else if(view==='lists')renderLists();else if(view==='atl'&&!$('atl').contains(document.activeElement))renderAtl()}
 function fdate(iso){const p=isoParts(iso);return p?{d:String(p.d).padStart(2,'0'),m:MESES[p.m-1].slice(0,3),y:p.y,full:`${String(p.d).padStart(2,'0')}/${String(p.m).padStart(2,'0')}/${p.y}`}:{d:'--',m:'',y:'',full:'sem data'}}
 
 /* ecrã inicial */
@@ -910,8 +922,11 @@ function mergeData(re){
     const best=!a?b:!b?a:((a.upd||0)>=(b.upd||0)?a:b);
     if(best&&(!dt||(best.upd||0)>dt))oe[id]=best;else if(dt)od[id]=dt;
   });
+  const ra=re.at||{},oa={};
+  new Set([...Object.keys(ATL),...Object.keys(ra)]).forEach(id=>{const a=ATL[id],b=ra[id],dt=Math.max(DEL['a'+id]||0,rd['a'+id]||0),best=!a?b:!b?a:((a.upd||0)>=(b.upd||0)?a:b);
+    if(best&&(!dt||(best.upd||0)>dt))oa[id]=best;else if(dt)od['a'+id]=dt});
   const pa=SYNC.pin,pb=re.pin,pin=!pa?pb:!pb?pa:((pa.t||0)>=(pb.t||0)?pa:pb);
-  return{exams:oe,deleted:od,pin};
+  return{exams:oe,deleted:od,at:oa,pin};
 }
 function setSyncMsg(t,err){syncMsg=t;syncErr=!!err;if($('s-msg'))$('s-msg').textContent=t;if(view==='home')renderHome()}
 const hhmm=t=>new Date(t).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'});
@@ -927,10 +942,10 @@ async function syncNow(){
       if(f){let txt=f.content;if(f.truncated)txt=await(await fetch(f.raw_url)).text();try{remote=JSON.parse(txt)||remote}catch(e){}}
     }
     const m=mergeData(remote);
-    const same=JSON.stringify(m)===JSON.stringify({exams:remote.exams||{},deleted:remote.deleted||{},pin:remote.pin});
-    EX=clone(m.exams);DEL=m.deleted;SYNC.pin=m.pin;localSave();
-    const body=JSON.stringify({files:{[GFILE]:{content:JSON.stringify({v:1,exams:m.exams,deleted:m.deleted,pin:m.pin})}}});
-    if(!id){const c=await gh('/gists',{method:'POST',body:JSON.stringify({description:'Exames de Taekwondo (dados da app)',public:false,files:{[GFILE]:{content:JSON.stringify({v:1,exams:m.exams,deleted:m.deleted,pin:m.pin})}}})});id=c.id}
+    const same=JSON.stringify(m)===JSON.stringify({exams:remote.exams||{},deleted:remote.deleted||{},at:remote.at||{},pin:remote.pin});
+    EX=clone(m.exams);DEL=m.deleted;ATL=clone(m.at);SYNC.pin=m.pin;localSave();
+    const body=JSON.stringify({files:{[GFILE]:{content:JSON.stringify({v:1,exams:m.exams,deleted:m.deleted,at:m.at,pin:m.pin})}}});
+    if(!id){const c=await gh('/gists',{method:'POST',body:JSON.stringify({description:'Exames de Taekwondo (dados da app)',public:false,files:{[GFILE]:{content:JSON.stringify({v:1,exams:m.exams,deleted:m.deleted,at:m.at,pin:m.pin})}}})});id=c.id}
     else if(!same)await gh('/gists/'+id,{method:'PATCH',body});
     SYNC.gist=id;SYNC.last=Date.now();saveSync();
     setSyncMsg('Sincronizado às '+hhmm(SYNC.last));checkPin();
@@ -938,7 +953,7 @@ async function syncNow(){
     setSyncMsg(e.status===401?'A chave não é válida. Crie uma nova e cole-a de novo.':e.status===403||e.status===404?'A chave não tem permissão "gist" ou o ficheiro já não existe.':'Sem ligação. Os exames ficam neste aparelho e sincronizam mais tarde.',true);
   }
   syncBusy=false;
-  if(view==='home'||view==='lists')rerender();
+  if(view==='home'||view==='lists'||view==='atl')rerender();
 }
 function scheduleSync(ms=1500){if(!SYNC.token||storeMode!=='local')return;clearTimeout(syncTm);syncTm=setTimeout(syncNow,ms)}
 $('s-save').onclick=async()=>{let t=$('s-token').value.trim();let gid='';if(t.startsWith('tkd1.')){try{const o=JSON.parse(atob(t.slice(5)));t=o.t;gid=o.g||''}catch(e){$('s-msg').textContent='Código inválido. Copie-o de novo.';return}}if(!t){$('s-msg').textContent='Cole a chave do GitHub.';return}SYNC.token=t;SYNC.gist=gid;saveSync();$('s-token').value='';await syncNow()};
@@ -967,6 +982,50 @@ $('a-import').onclick=async()=>{
   }}catch(e){$('a-msg').textContent='Não foi possível guardar tudo.';return}
   $('a-msg').textContent=add+' exame(s) importado(s); '+skip+' já existiam.';rerender();
 };
+
+
+/* ===== atletas ===== */
+let aq='',atlTm=null,atlDel=null;
+const todayISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const nkey=n=>(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+function atlSave(){clearTimeout(atlTm);atlTm=setTimeout(()=>{persist();scheduleSync()},500)}
+function seedAtl(){
+  let add=0,upd=0;const now=Date.now();
+  athletes().forEach(r=>{const k=nkey(r.nome);if(!k)return;
+    const ex=Object.values(ATL).find(x=>nkey(x.nome)===k);
+    if(ex){if(!ex.nasc&&r.dataNasc){ex.nasc=r.dataNasc;ex.upd=now;upd++}}
+    else{const id='a_'+k;if(DEL['a'+id])return;ATL[id]={id,nome:r.nome.trim(),nasc:r.dataNasc||'',upd:now};add++}});
+  if(add||upd)persist();return{add,upd};
+}
+function renderAtl(){
+  const el=$('atl');
+  if(!Object.keys(ATL).length&&!Object.keys(DEL).some(k=>k[0]==='a')&&exList().length){seedAtl();scheduleSync()}
+  el.innerHTML=`<div class="hero" style="margin-top:6px"><h2>Atletas</h2><p>Nome e data de nascimento. A idade calcula-se sozinha.</p></div>
+  <div class="crumb"><input class="search" id="aq" type="search" placeholder="Procurar atleta" value="${esc(aq)}"><button class="btn primary" id="a-add">+ Novo atleta</button><button class="btn" id="a-seed">Trazer atletas dos exames</button></div>
+  <div class="msg" id="a-note"></div><div class="atl-w"><table class="atl-t"><thead><tr><th></th><th>Nome</th><th>Data de nascimento</th><th style="text-align:center">Idade</th><th></th></tr></thead><tbody id="atb"></tbody></table></div><div class="foot" id="a-cnt"></div>`;
+  $('aq').oninput=e=>{aq=e.target.value;fillAtl()};
+  $('a-add').onclick=()=>{const id=newId();ATL[id]={id,nome:'',nasc:'',upd:Date.now()};aq='';$('aq').value='';fillAtl(id);atlSave()};
+  $('a-seed').onclick=()=>{const r=seedAtl();$('a-note').textContent=r.add||r.upd?(r.add+' atleta(s) acrescentado(s), '+r.upd+' com data de nascimento preenchida.'):'Os atletas dos exames já estão todos na lista.';if(r.add||r.upd){scheduleSync();fillAtl()}};
+  fillAtl();
+}
+function fillAtl(focusId){
+  const q=nkey(aq),L=Object.values(ATL).filter(a=>!q||nkey(a.nome).includes(q)).sort((a,b)=>(!a.nome)-(!b.nome)||(a.nome||'').localeCompare(b.nome||'','pt'));
+  if(focusId){const i=L.findIndex(a=>a.id===focusId);if(i>0)L.unshift(L.splice(i,1)[0])}
+  const age=a=>{const g=ageAt(a.nasc,todayISO());return g==null?'—':g+' anos'};
+  $('atb').innerHTML=L.map((a,i)=>`<tr data-id="${esc(a.id)}"><td class="nn">${i+1}</td><td><input data-f="nome" value="${esc(a.nome)}" placeholder="Nome do atleta" autocomplete="off" aria-label="Nome"></td><td><input data-f="nasc" type="date" value="${esc(a.nasc)}" aria-label="Data de nascimento"></td><td class="i">${age(a)}</td><td style="text-align:right"><button class="btn danger" data-d="1">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="5" style="padding:18px;color:var(--muted)">Ainda não há atletas. Use "+ Novo atleta" ou "Trazer atletas dos exames".</td></tr>';
+  $('a-cnt').textContent=Object.keys(ATL).length+' atleta(s) registados'+(q?' · '+L.length+' na pesquisa':'');
+  $('atb').querySelectorAll('tr[data-id]').forEach(tr=>{
+    const a=ATL[tr.dataset.id];
+    tr.querySelectorAll('input').forEach(inp=>inp.oninput=()=>{a[inp.dataset.f]=inp.value;a.upd=Date.now();tr.querySelector('.i').textContent=age(a);atlSave()});
+    const b=tr.querySelector('[data-d]');
+    b.onclick=()=>{
+      if(atlDel!==a.id){atlDel=a.id;b.textContent='Confirmar?';setTimeout(()=>{if(atlDel===a.id){atlDel=null;if(b.isConnected)b.textContent='Eliminar'}},3000);return}
+      atlDel=null;delete ATL[a.id];DEL['a'+a.id]=Date.now();persist();scheduleSync();fillAtl();
+    };
+  });
+  if(focusId){const f=$('atb').querySelector('tr[data-id="'+focusId+'"] input');if(f)f.focus()}
+}
+$('d-atl').onclick=()=>go('atl');
 
 /* ===== bloqueio por PIN ===== */
 /* PIN partilhado: o verificador (sem o PIN) viaja com os exames */
@@ -998,7 +1057,7 @@ async function tryUnlock(){
   if(!pin)return;$('l-go').disabled=true;$('l-msg').textContent='A abrir…';
   try{
     const v=await openVault(pin);VAULT={key:v.key,salt:v.salt};
-    EX=v.d.ex||{};SYNC=Object.assign({token:'',gist:'',last:0},v.d.sync);DEL=v.d.del||{};
+    EX=v.d.ex||{};ATL=v.d.at||{};SYNC=Object.assign({token:'',gist:'',last:0},v.d.sync);DEL=v.d.del||{};
     if(!SYNC.pin){const ps=crypto.getRandomValues(new Uint8Array(16)),h=await vHash(pin,ps);SYNC.pin={s:b64(ps),h,t:0};SYNC.pinAck=h;persist()}
     localStorage.removeItem(FK);$('lock').hidden=true;afterOpen();
   }catch(e){
@@ -1011,7 +1070,7 @@ async function tryUnlock(){
 $('l-go').onclick=tryUnlock;$('l-pin').onkeydown=e=>{if(e.key==='Enter')tryUnlock()};
 $('l-forgot').onclick=()=>{
   if(!confirm('Apagar os dados guardados neste aparelho? Os exames que já foram sincronizados com o GitHub não se perdem: ligue de novo com o código de ligação.'))return;
-  [VK,FK,LKEY,SK,DK].forEach(k=>localStorage.removeItem(k));location.reload();
+  [VK,FK,LKEY,SK,DK,AK].forEach(k=>localStorage.removeItem(k));location.reload();
 };
 async function lockNow(){await pq;location.reload()}
 let hiddenAt=0;
