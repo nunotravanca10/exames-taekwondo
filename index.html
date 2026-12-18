@@ -166,7 +166,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .hero p,.panel>p{margin:0;color:var(--muted);max-width:60ch}
 .sec-h{font-family:var(--f-display);letter-spacing:.12em;font-size:15px;color:var(--muted);margin:22px 0 -6px}
 .atl-t{min-width:0;width:100%}.atl-t td,.atl-t th{padding:6px 8px}.atl-t input,.atl-t select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:15px}.atl-t td.i{text-align:center;font-weight:700;white-space:nowrap}.atl-t td.nn{color:var(--muted);width:34px}
-@media (max-width:640px){.atl-t thead{display:none}.atl-t,.atl-t tbody{display:block}.atl-t tr{display:grid;grid-template-columns:26px 1fr auto;gap:8px;padding:12px 10px;border-bottom:1px solid var(--line)}.atl-t td{padding:0;display:block;border:0}.atl-t td:nth-child(2){grid-column:2/4}.atl-t td:nth-child(3){grid-column:2}.atl-t td.i{grid-column:3;align-self:center}.atl-t td:nth-child(5){grid-column:2/4}.atl-t td:nth-child(6){grid-column:2/4;text-align:right}.atl-t td:nth-child(6) .btn{padding:5px 11px;font-size:13px}}
+@media (max-width:640px){.atl-t thead{display:none}.atl-t,.atl-t tbody{display:block}.atl-t tr{display:grid;grid-template-columns:26px 1fr auto;gap:8px;padding:12px 10px;border-bottom:1px solid var(--line)}.atl-t td{padding:0;display:block;border:0}.atl-t td:nth-child(2){grid-column:2/4}.atl-t td:nth-child(3){grid-column:2}.atl-t td.i{grid-column:3;align-self:center}.atl-t td:nth-child(5),.atl-t td:nth-child(6){grid-column:2/4}.atl-t td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted);margin-bottom:2px}.atl-t td:nth-child(7){grid-column:2/4;text-align:right}.atl-t td:nth-child(7) .btn{padding:5px 11px;font-size:13px}}
 .atl-w{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .doors.two{grid-template-columns:repeat(2,1fr)}
 .doors{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}
@@ -999,8 +999,9 @@ function seedAtl(){
   athletes().forEach(r=>{const k=nkey(r.nome);if(!k)return;
     const ex=Object.values(ATL).find(x=>nkey(x.nome)===k);
     const lr=r.rows.find(x=>x.a.atual||x.a.nova),g=lr?(lr.c.state==='apto'&&LADDER.includes(lr.a.nova)?lr.a.nova:LADDER.includes(lr.a.atual)?lr.a.atual:''):'';
-    if(ex){let ch=false;if(!ex.nasc&&r.dataNasc){ex.nasc=r.dataNasc;ch=true}if(!ex.grad&&g){ex.grad=g;ch=true}if(ch){ex.upd=now;upd++}}
-    else{const id='a_'+k;if(DEL['a'+id])return;ATL[id]={id,nome:r.nome.trim(),nasc:r.dataNasc||'',grad:g,upd:now};add++}});
+    const gdate=G=>{const h=r.rows.filter(x=>x.c.state==='apto'&&x.a.nova===G).sort((a,b)=>(b.e.meta.data||'').localeCompare(a.e.meta.data||''));return h.length?h[0].e.meta.data:''};
+    if(ex){let ch=false;if(!ex.nasc&&r.dataNasc){ex.nasc=r.dataNasc;ch=true}if(!ex.grad&&g){ex.grad=g;ch=true}if(!ex.gdata&&ex.grad){const d=gdate(ex.grad);if(d){ex.gdata=d;ch=true}}if(ch){ex.upd=now;upd++}}
+    else{const id='a_'+k;if(DEL['a'+id])return;ATL[id]={id,nome:r.nome.trim(),nasc:r.dataNasc||'',grad:g,gdata:g?gdate(g):'',upd:now};add++}});
   if(add||upd)persist();return{add,upd};
 }
 function renderAtl(){
@@ -1008,9 +1009,9 @@ function renderAtl(){
   if(!Object.keys(ATL).length&&!Object.keys(DEL).some(k=>k[0]==='a')&&exList().length){seedAtl();scheduleSync()}
   el.innerHTML=`<div class="hero" style="margin-top:6px"><h2>Atletas</h2><p>Nome, data de nascimento e graduação. A idade calcula-se sozinha.</p></div>
   <div class="crumb"><input class="search" id="aq" type="search" placeholder="Procurar atleta" value="${esc(aq)}"><button class="btn primary" id="a-add">+ Novo atleta</button><button class="btn" id="a-seed">Trazer atletas dos exames</button></div>
-  <div class="msg" id="a-note"></div><div class="atl-w"><table class="atl-t"><thead><tr><th></th><th>Nome</th><th>Data de nascimento</th><th style="text-align:center">Idade</th><th>Graduação</th><th></th></tr></thead><tbody id="atb"></tbody></table></div><div class="foot" id="a-cnt"></div>`;
+  <div class="msg" id="a-note"></div><div class="atl-w"><table class="atl-t"><thead><tr><th></th><th>Nome</th><th>Data de nascimento</th><th style="text-align:center">Idade</th><th>Graduação</th><th>Graduado em</th><th></th></tr></thead><tbody id="atb"></tbody></table></div><div class="foot" id="a-cnt"></div>`;
   $('aq').oninput=e=>{aq=e.target.value;fillAtl()};
-  $('a-add').onclick=()=>{const id=newId();ATL[id]={id,nome:'',nasc:'',grad:'',upd:Date.now()};aq='';$('aq').value='';fillAtl(id);atlSave()};
+  $('a-add').onclick=()=>{const id=newId();ATL[id]={id,nome:'',nasc:'',grad:'',gdata:'',upd:Date.now()};aq='';$('aq').value='';fillAtl(id);atlSave()};
   $('a-seed').onclick=()=>{const r=seedAtl();$('a-note').textContent=r.add||r.upd?(r.add+' atleta(s) acrescentado(s), '+r.upd+' com dados preenchidos (data de nascimento ou graduação).'):'Os atletas dos exames já estão todos na lista.';if(r.add||r.upd){scheduleSync();fillAtl()}};
   fillAtl();
 }
@@ -1018,7 +1019,7 @@ function fillAtl(focusId){
   const q=nkey(aq),L=Object.values(ATL).filter(a=>!q||nkey(a.nome).includes(q)).sort((a,b)=>(!a.nome)-(!b.nome)||(a.nome||'').localeCompare(b.nome||'','pt'));
   if(focusId){const i=L.findIndex(a=>a.id===focusId);if(i>0)L.unshift(L.splice(i,1)[0])}
   const age=a=>{const g=ageAt(a.nasc,todayISO());return g==null?'—':g+' anos'};
-  $('atb').innerHTML=L.map((a,i)=>`<tr data-id="${esc(a.id)}"><td class="nn">${i+1}</td><td><input data-f="nome" value="${esc(a.nome)}" placeholder="Nome do atleta" autocomplete="off" aria-label="Nome"></td><td><input data-f="nasc" type="date" value="${esc(a.nasc)}" aria-label="Data de nascimento"></td><td class="i">${age(a)}</td><td><select data-f="grad" aria-label="Graduação"><option value="">—</option>${LADDER.map(g=>`<option${a.grad===g?' selected':''}>${g}</option>`).join('')}</select></td><td style="text-align:right"><button class="btn danger" data-d="1">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="6" style="padding:18px;color:var(--muted)">Ainda não há atletas. Use "+ Novo atleta" ou "Trazer atletas dos exames".</td></tr>';
+  $('atb').innerHTML=L.map((a,i)=>`<tr data-id="${esc(a.id)}"><td class="nn">${i+1}</td><td><input data-f="nome" value="${esc(a.nome)}" placeholder="Nome do atleta" autocomplete="off" aria-label="Nome"></td><td data-l="Nascimento"><input data-f="nasc" type="date" value="${esc(a.nasc)}" aria-label="Data de nascimento"></td><td class="i">${age(a)}</td><td data-l="Graduação"><select data-f="grad" aria-label="Graduação"><option value="">—</option>${LADDER.map(g=>`<option${a.grad===g?' selected':''}>${g}</option>`).join('')}</select></td><td data-l="Graduado em"><input data-f="gdata" type="date" value="${esc(a.gdata)}" aria-label="Data da graduação"></td><td style="text-align:right"><button class="btn danger" data-d="1">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="7" style="padding:18px;color:var(--muted)">Ainda não há atletas. Use "+ Novo atleta" ou "Trazer atletas dos exames".</td></tr>';
   $('a-cnt').textContent=Object.keys(ATL).length+' atleta(s) registados'+(q?' · '+L.length+' na pesquisa':'');
   $('atb').querySelectorAll('tr[data-id]').forEach(tr=>{
     const a=ATL[tr.dataset.id];
