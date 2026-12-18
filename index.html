@@ -940,13 +940,14 @@ async function syncNow(){
   syncBusy=false;
   if(view==='home'||view==='lists')rerender();
 }
-function scheduleSync(ms=4000){if(!SYNC.token||storeMode!=='local')return;clearTimeout(syncTm);syncTm=setTimeout(syncNow,ms)}
+function scheduleSync(ms=1500){if(!SYNC.token||storeMode!=='local')return;clearTimeout(syncTm);syncTm=setTimeout(syncNow,ms)}
 $('s-save').onclick=async()=>{let t=$('s-token').value.trim();let gid='';if(t.startsWith('tkd1.')){try{const o=JSON.parse(atob(t.slice(5)));t=o.t;gid=o.g||''}catch(e){$('s-msg').textContent='Código inválido. Copie-o de novo.';return}}if(!t){$('s-msg').textContent='Cole a chave do GitHub.';return}SYNC.token=t;SYNC.gist=gid;saveSync();$('s-token').value='';await syncNow()};
 $('s-now').onclick=()=>{if(!SYNC.token){$('s-msg').textContent='Ligue primeiro com a chave do GitHub.';return}syncNow()};
 $('s-code').onclick=async()=>{if(!SYNC.token){$('s-msg').textContent='Ligue primeiro com a chave do GitHub.';return}const c='tkd1.'+btoa(JSON.stringify({t:SYNC.token,g:SYNC.gist}));try{await navigator.clipboard.writeText(c);$('s-msg').textContent='Código copiado. Cole-o no outro aparelho. Não o partilhe com ninguém nem o cole no chat.'}catch(e){$('s-token').value=c;$('s-token').type='text';$('s-token').select();$('s-msg').textContent='Copie o código do campo acima e cole-o no outro aparelho.'}};
 $('s-off').onclick=()=>{SYNC={token:'',gist:'',last:0};saveSync();setSyncMsg('Sincronização desligada neste aparelho.')};
 $('s-close').onclick=()=>$('sdlg').close();
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleSync(500)});
+document.addEventListener('visibilitychange',()=>{scheduleSync(document.visibilityState==='visible'?300:0)});
+window.addEventListener('pagehide',()=>scheduleSync(0));
 window.addEventListener('online',()=>scheduleSync(500));
 function openSync(){$('s-msg').textContent=SYNC.token?(syncMsg||'Ligado.'):'';$('sdlg').showModal()}
 
