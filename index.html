@@ -168,6 +168,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .atl-t{min-width:0;width:100%}.atl-t td,.atl-t th{padding:6px 8px}.atl-t input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:15px}.atl-t td.i{text-align:center;font-weight:700;white-space:nowrap}.atl-t td.nn{color:var(--muted);width:34px}
 @media (max-width:640px){.atl-t thead{display:none}.atl-t,.atl-t tbody{display:block}.atl-t tr{display:grid;grid-template-columns:26px 1fr auto;gap:8px;padding:12px 10px;border-bottom:1px solid var(--line)}.atl-t td{padding:0;display:block;border:0}.atl-t td:nth-child(2){grid-column:2/4}.atl-t td:nth-child(3){grid-column:2}.atl-t td.i{grid-column:3;align-self:center}.atl-t td:nth-child(5){grid-column:2/4;text-align:right}.atl-t td:nth-child(5) .btn{padding:5px 11px;font-size:13px}}
 .atl-w{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.doors.two{grid-template-columns:repeat(2,1fr)}
 .doors{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}
 .door{--c:var(--red);position:relative;overflow:hidden;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:0;display:flex;flex-direction:column;min-height:250px;transition:transform .18s,box-shadow .18s}
 .door:hover{transform:translateY(-4px);box-shadow:6px 6px 0 var(--c);border-color:var(--ink)}
@@ -232,7 +233,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 @media (max-width:600px){.xrow .xrm{grid-template-columns:1fr}.athrow .xrm{grid-template-columns:1fr}}
 .ro .x-edit,.ro #b-new,.ro #e-del{display:none!important}
 .ro .sc select{cursor:default;opacity:.85}
-@media (max-width:900px){.doors{grid-template-columns:1fr}.door{min-height:0}.door .han{font-size:110px}}
+@media (max-width:900px){.doors,.doors.two{grid-template-columns:1fr}.door{min-height:0}.door .han{font-size:110px}}
 @media (max-width:900px){
   .main{grid-template-columns:1fr}
   .roster{position:static;max-height:none}
@@ -265,16 +266,10 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   </header>
 
   <main id="home" class="view">
-    <div class="hero"><h2>O que quer fazer?</h2><p>Cada exame fica guardado na sua data, com os atletas que lá lançar.</p></div>
-    <div class="sec-h">ATLETAS</div>
-    <div class="doors">
+    <div class="hero"><h2>O que quer fazer?</h2><p>Os atletas e os exames de graduação.</p></div>
+    <div class="doors two">
       <button class="door d4" id="d-atl"><span class="band"></span><span class="han" aria-hidden="true">선수</span><h3>ATLETAS</h3><p>Lista dos atletas com nome, data de nascimento e idade automática.</p><span class="go">Ver atletas →</span></button>
-    </div>
-    <div class="sec-h">EXAMES</div>
-    <div class="doors">
-      <button class="door d1" id="d-ins"><span class="band"></span><span class="han" aria-hidden="true">등록</span><h3>INSERIR</h3><p>Criar um exame numa data e lançar as notas dos atletas.</p><span class="go">Novo exame →</span></button>
-      <button class="door d2" id="d-mod"><span class="band"></span><span class="han" aria-hidden="true">수정</span><h3>MODIFICAR / ELIMINAR</h3><p>Corrigir notas, acrescentar atletas ou apagar um exame.</p><span class="go">Escolher exame →</span></button>
-      <button class="door d3" id="d-con"><span class="band"></span><span class="han" aria-hidden="true">조회</span><h3>CONSULTAR</h3><p>Ver pautas, fichas e certificados dos exames guardados.</p><span class="go">Ver exames →</span></button>
+      <button class="door d1" id="d-exm"><span class="band"></span><span class="han" aria-hidden="true">심사</span><h3>EXAMES</h3><p>Inserir, modificar, eliminar e consultar os exames de graduação.</p><span class="go">Abrir exames →</span></button>
     </div>
     <div class="hinfo" id="hinfo"></div>
   </main>
@@ -295,6 +290,15 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <section id="lists" class="view" hidden></section>
 
   <section id="atl" class="view" hidden></section>
+
+  <section id="exm" class="view" hidden>
+    <div class="hero"><h2>Exames</h2><p>Cada exame fica guardado na sua data, com os atletas que lá lançar.</p></div>
+    <div class="doors">
+      <button class="door d1" id="d-ins"><span class="band"></span><span class="han" aria-hidden="true">등록</span><h3>INSERIR</h3><p>Criar um exame numa data e lançar as notas dos atletas.</p><span class="go">Novo exame →</span></button>
+      <button class="door d2" id="d-mod"><span class="band"></span><span class="han" aria-hidden="true">수정</span><h3>MODIFICAR / ELIMINAR</h3><p>Corrigir notas, acrescentar atletas ou apagar um exame.</p><span class="go">Escolher exame →</span></button>
+      <button class="door d3" id="d-con"><span class="band"></span><span class="han" aria-hidden="true">조회</span><h3>CONSULTAR</h3><p>Ver pautas, fichas e certificados dos exames guardados.</p><span class="go">Ver exames →</span></button>
+    </div>
+  </section>
 
   <div id="exam" hidden>
   <section class="sum" id="sum" aria-label="Resumo do exame"></section>
@@ -751,10 +755,10 @@ async function initStore(){
 function afterOpen(){loaded=true;fresh=true;storeNote='Os exames ficam guardados só neste aparelho.';rerender();if(SYNC.token)syncNow()}
 function go(v){
   view=v;
-  ['home','new','lists','atl','exam'].forEach(n=>$(n).hidden=n!==v);
-  $('b-home').hidden=v==='home';$('meta').hidden=v!=='exam';
+  ['home','exm','new','lists','atl','exam'].forEach(n=>$(n).hidden=n!==v);
+  $('b-home').hidden=v==='home';$('b-home').textContent=(v==='new'||v==='lists')?'← Exames':'← Início';$('meta').hidden=v!=='exam';
   document.body.classList.toggle('ro',v==='exam'&&RO);
-  $('sub-brand').textContent={home:'Exames de graduação',atl:'Atletas',new:'Inserir exame',lists:listKind==='mod'?'Modificar ou eliminar':'Consultar exames',exam:RO?'Consulta de exame':'Exame em edição'}[v];
+  $('sub-brand').textContent={home:'Exames de graduação',exm:'Exames',atl:'Atletas',new:'Inserir exame',lists:listKind==='mod'?'Modificar ou eliminar':'Consultar exames',exam:RO?'Consulta de exame':'Exame em edição'}[v];
   if(v==='new')renderNew();else rerender();
   window.scrollTo(0,0);
 }
@@ -798,7 +802,7 @@ $('n-ok').onclick=async()=>{
   try{await writeExam(id,rec);openExam(id,false,'home')}
   catch(e){$('n-ok').disabled=false;$('n-msg').textContent='Não foi possível criar o exame. Só quem tem permissão de edição consegue guardar.'}
 };
-$('n-cancel').onclick=()=>go('home');
+$('n-cancel').onclick=()=>go('exm');
 
 /* listas de exames e atletas */
 let consTab='ath',athKey=null,shellKey='';
@@ -887,9 +891,10 @@ function openExam(id,ro,from){
 }
 async function leaveExam(){
   clearTimeout(wTimer);while(wBusy)await sleep(50);await flush();while(wBusy)await sleep(50);
-  D=null;RO=false;go(lastView==='lists'?'lists':'home');scheduleSync();
+  D=null;RO=false;go(lastView==='lists'?'lists':'exm');scheduleSync();
 }
-$('b-home').onclick=()=>{if(view==='exam')leaveExam();else go('home')};
+$('b-home').onclick=()=>{if(view==='exam')leaveExam();else if(view==='new'||view==='lists')go('exm');else go('home')};
+$('d-exm').onclick=()=>go('exm');
 $('d-ins').onclick=()=>go('new');
 $('d-mod').onclick=()=>{listKind='mod';lq='';shellKey='';go('lists')};
 $('d-con').onclick=()=>{listKind='cons';consTab='ath';athKey=null;lq='';shellKey='';go('lists')};
