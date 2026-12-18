@@ -340,6 +340,20 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <button class="btn" id="l-forgot">Esqueci o PIN</button>
 </div></div>
 
+<dialog id="kdlg"><div class="dlg">
+  <strong>Escolher atletas para o exame</strong>
+  <input class="search" id="k-q" type="search" placeholder="Procurar atleta" style="width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 12px">
+  <div id="k-list" style="max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:10px"></div>
+  <div class="row-btns">
+    <button class="btn primary" id="k-ok">Adicionar</button>
+    <button class="btn" id="k-all">Selecionar todos</button>
+    <button class="btn" id="k-blank">Atleta novo (em branco)</button>
+    <span class="sp"></span>
+    <button class="btn" id="k-close">Cancelar</button>
+  </div>
+  <div class="msg" id="k-msg"></div>
+</div></dialog>
+
 <dialog id="rdlg"><div class="dlg">
   <strong>PIN dos seus aparelhos</strong>
   <p style="margin:0;color:var(--muted)" id="r-info">Estes exames estão protegidos por PIN noutro aparelho. Introduza o mesmo PIN para proteger também este.</p>
@@ -605,11 +619,12 @@ function curTab(){return ['pauta','cert'].find(n=>!$('v-'+n).hidden)||'ficha'}
 function refreshAll(){renderSum();showTab(curTab())}
 
 /* new */
-$('b-new').onclick=()=>{
+function addBlank(){
   const a={id:'s'+Date.now(),fpt:'',nome:'',idade:'',dataNasc:'',atual:'branco',nova:'branco/amarelo',s:Object.fromEntries(ALLK.map(k=>[k,null]))};
   D.alunos.push(a);D.sel=a.id;save();$('q').value='';showTab('ficha');renderSum();
   const n=$('e-nome');if(n)n.focus();
-};
+}
+$('b-new').onclick=()=>openPick();
 $('tab-ficha').onclick=()=>showTab('ficha');$('tab-pauta').onclick=()=>showTab('pauta');$('tab-cert').onclick=()=>showTab('cert');
 $('q').oninput=renderList;
 
@@ -1032,6 +1047,42 @@ function fillAtl(focusId){
   if(focusId){const f=$('atb').querySelector('tr[data-id="'+focusId+'"] input');if(f)f.focus()}
 }
 $('d-atl').onclick=()=>go('atl');
+
+
+/* escolher atletas da lista para o exame */
+let kSel=new Set();
+function openPick(){
+  if(storeMode==='local'&&!Object.keys(ATL).length&&exList().length){seedAtl();scheduleSync()}
+  if(storeMode!=='local'||!Object.keys(ATL).length){addBlank();return}
+  kSel=new Set();$('k-q').value='';$('k-msg').textContent='';fillPick();$('kdlg').showModal();
+}
+function pickAvail(){
+  const have=new Set(D.alunos.map(a=>nkey(a.nome))),q=nkey($('k-q').value);
+  return Object.values(ATL).filter(a=>a.nome&&!have.has(nkey(a.nome))&&(!q||nkey(a.nome).includes(q))).sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
+}
+function fillPick(){
+  const L=pickAvail(),all=Object.values(ATL).filter(a=>a.nome).length;
+  $('k-list').innerHTML=L.map(a=>{const g=ageAt(a.nasc,D.meta.data||todayISO());return`<label style="display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer"><input type="checkbox" data-id="${esc(a.id)}"${kSel.has(a.id)?' checked':''} style="width:20px;height:20px;flex:none"><span style="flex:1"><b>${esc(a.nome)}</b><br><small style="color:var(--muted)">${a.grad?esc(a.grad):'sem graduação'}${g!=null?' · '+g+' anos':''}</small></span></label>`}).join('')||`<div style="padding:16px;color:var(--muted)">${all?'Não há mais atletas para acrescentar.':'A lista de atletas está vazia.'}</div>`;
+  $('k-list').querySelectorAll('input').forEach(c=>c.onchange=()=>{c.checked?kSel.add(c.dataset.id):kSel.delete(c.dataset.id);upPick()});
+  upPick();
+}
+function upPick(){$('k-ok').textContent=kSel.size?'Adicionar '+kSel.size+' atleta'+(kSel.size>1?'s':''):'Adicionar'}
+$('k-q').oninput=fillPick;
+$('k-all').onclick=()=>{pickAvail().forEach(a=>kSel.add(a.id));fillPick()};
+$('k-close').onclick=()=>$('kdlg').close();
+$('k-blank').onclick=()=>{$('kdlg').close();addBlank()};
+$('k-ok').onclick=()=>{
+  if(!kSel.size){$('k-msg').textContent='Marque pelo menos um atleta.';return}
+  const fpts={};athletes().forEach(r=>{fpts[nkey(r.nome)]=r.fpt});
+  let first=null,n=0;
+  [...kSel].map(id=>ATL[id]).filter(Boolean).sort((a,b)=>a.nome.localeCompare(b.nome,'pt')).forEach((at,i)=>{
+    const gi=LADDER.indexOf(at.grad),atual=gi>=0?at.grad:'branco',nova=LADDER[Math.min((gi>=0?gi:0)+1,LADDER.length-1)];
+    const ag=ageAt(at.nasc,D.meta.data);
+    const a={id:'s'+Date.now()+'_'+i,fpt:fpts[nkey(at.nome)]||'',nome:at.nome,idade:ag!=null?String(ag):'',dataNasc:at.nasc||'',atual,nova,s:Object.fromEntries(ALLK.map(k=>[k,null]))};
+    D.alunos.push(a);if(!first)first=a;n++;
+  });
+  if(first)D.sel=first.id;save();$('q').value='';showTab('ficha');renderSum();$('kdlg').close();
+};
 
 /* ===== bloqueio por PIN ===== */
 /* PIN partilhado: o verificador (sem o PIN) viaja com os exames */
