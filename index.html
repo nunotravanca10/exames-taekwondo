@@ -325,6 +325,21 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <button class="btn" id="l-forgot">Esqueci o PIN</button>
 </div></div>
 
+<dialog id="rdlg"><div class="dlg">
+  <strong>PIN dos seus aparelhos</strong>
+  <p style="margin:0;color:var(--muted)" id="r-info">Estes exames estão protegidos por PIN noutro aparelho. Introduza o mesmo PIN para proteger também este.</p>
+  <div id="r-ask">
+    <input id="r-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN" aria-label="PIN">
+    <div class="row-btns" style="margin-top:8px"><button class="btn primary" id="r-ok">Confirmar</button><button class="btn" id="r-forgot">Esqueci o PIN</button><button class="btn" id="r-later">Agora não</button></div>
+  </div>
+  <div id="r-new" hidden>
+    <input id="r-n1" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Novo PIN (4 a 8 dígitos)" aria-label="Novo PIN">
+    <input id="r-n2" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Repetir PIN" aria-label="Repetir PIN" style="margin-top:8px">
+    <div class="row-btns" style="margin-top:8px"><button class="btn primary" id="r-set">Definir novo PIN</button><button class="btn" id="r-back">Voltar</button></div>
+  </div>
+  <div id="r-msg" style="min-height:1.2em;font-size:13px;color:var(--muted)"></div>
+</div></dialog>
+
 <dialog id="pdlg"><div class="dlg">
   <strong>PIN de acesso (neste aparelho)</strong>
   <p style="margin:0;color:var(--muted)" id="p-info"></p>
@@ -895,7 +910,8 @@ function mergeData(re){
     const best=!a?b:!b?a:((a.upd||0)>=(b.upd||0)?a:b);
     if(best&&(!dt||(best.upd||0)>dt))oe[id]=best;else if(dt)od[id]=dt;
   });
-  return{exams:oe,deleted:od};
+  const pa=SYNC.pin,pb=re.pin,pin=!pa?pb:!pb?pa:((pa.t||0)>=(pb.t||0)?pa:pb);
+  return{exams:oe,deleted:od,pin};
 }
 function setSyncMsg(t,err){syncMsg=t;syncErr=!!err;if($('s-msg'))$('s-msg').textContent=t;if(view==='home')renderHome()}
 const hhmm=t=>new Date(t).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'});
@@ -911,13 +927,13 @@ async function syncNow(){
       if(f){let txt=f.content;if(f.truncated)txt=await(await fetch(f.raw_url)).text();try{remote=JSON.parse(txt)||remote}catch(e){}}
     }
     const m=mergeData(remote);
-    const same=JSON.stringify(m)===JSON.stringify({exams:remote.exams||{},deleted:remote.deleted||{}});
-    EX=clone(m.exams);DEL=m.deleted;localSave();
-    const body=JSON.stringify({files:{[GFILE]:{content:JSON.stringify({v:1,exams:m.exams,deleted:m.deleted})}}});
-    if(!id){const c=await gh('/gists',{method:'POST',body:JSON.stringify({description:'Exames de Taekwondo (dados da app)',public:false,files:{[GFILE]:{content:JSON.stringify({v:1,exams:m.exams,deleted:m.deleted})}}})});id=c.id}
+    const same=JSON.stringify(m)===JSON.stringify({exams:remote.exams||{},deleted:remote.deleted||{},pin:remote.pin});
+    EX=clone(m.exams);DEL=m.deleted;SYNC.pin=m.pin;localSave();
+    const body=JSON.stringify({files:{[GFILE]:{content:JSON.stringify({v:1,exams:m.exams,deleted:m.deleted,pin:m.pin})}}});
+    if(!id){const c=await gh('/gists',{method:'POST',body:JSON.stringify({description:'Exames de Taekwondo (dados da app)',public:false,files:{[GFILE]:{content:JSON.stringify({v:1,exams:m.exams,deleted:m.deleted,pin:m.pin})}}})});id=c.id}
     else if(!same)await gh('/gists/'+id,{method:'PATCH',body});
     SYNC.gist=id;SYNC.last=Date.now();saveSync();
-    setSyncMsg('Sincronizado às '+hhmm(SYNC.last));
+    setSyncMsg('Sincronizado às '+hhmm(SYNC.last));checkPin();
   }catch(e){
     setSyncMsg(e.status===401?'A chave não é válida. Crie uma nova e cole-a de novo.':e.status===403||e.status===404?'A chave não tem permissão "gist" ou o ficheiro já não existe.':'Sem ligação. Os exames ficam neste aparelho e sincronizam mais tarde.',true);
   }
@@ -952,6 +968,27 @@ $('a-import').onclick=async()=>{
 };
 
 /* ===== bloqueio por PIN ===== */
+/* PIN partilhado: o verificador (sem o PIN) viaja com os exames */
+async function vHash(pin,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode('verify:'+pin),'PBKDF2',false,['deriveBits']);return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},k,256))}
+async function adoptPin(pin,h){const salt=crypto.getRandomValues(new Uint8Array(16));VAULT={key:await deriveKey(pin,salt),salt};SYNC.pinAck=h;persist();await pq}
+async function setNewPin(pin){const ps=crypto.getRandomValues(new Uint8Array(16)),h=await vHash(pin,ps);SYNC.pin={s:b64(ps),h,t:Date.now()};await adoptPin(pin,h);scheduleSync(500)}
+function checkPin(){
+  const p=SYNC.pin;if(!p)return;
+  if(p.off){if(VAULT.key){VAULT={key:null,salt:null};localStorage.removeItem(VK)}delete SYNC.pinAck;persist();rerender();return}
+  if(SYNC.pinAck!==p.h&&!$('rdlg').open&&!$('pdlg').open){if($('sdlg').open)$('sdlg').close();askPin()}
+}
+function askPin(){$('r-pin').value='';$('r-msg').textContent='';$('r-ask').hidden=false;$('r-new').hidden=true;$('rdlg').showModal()}
+$('r-later').onclick=()=>$('rdlg').close();
+$('r-forgot').onclick=()=>{$('r-ask').hidden=true;$('r-new').hidden=false;$('r-msg').textContent='O novo PIN passa a valer em todos os aparelhos ligados.'};
+$('r-back').onclick=()=>{$('r-ask').hidden=false;$('r-new').hidden=true;$('r-msg').textContent=''};
+$('r-ok').onclick=async()=>{const pin=$('r-pin').value,p=SYNC.pin;if(!pin||!p)return;
+  if(await vHash(pin,ub(p.s))!==p.h){$('r-msg').textContent='PIN errado.';return}
+  await adoptPin(pin,p.h);$('rdlg').close();rerender()};
+$('r-set').onclick=async()=>{const a=$('r-n1').value,b=$('r-n2').value;
+  if(!/^\d{4,8}$/.test(a)){$('r-msg').textContent='O PIN tem de ter 4 a 8 dígitos.';return}
+  if(a!==b){$('r-msg').textContent='Os dois PIN não coincidem.';return}
+  await setNewPin(a);$('rdlg').close();rerender()};
+
 function failSt(){try{return JSON.parse(localStorage.getItem(FK))||{n:0,until:0}}catch(e){return{n:0,until:0}}}
 function showLock(){$('lock').hidden=false;$('l-pin').value='';$('l-msg').textContent='';setTimeout(()=>$('l-pin').focus(),50)}
 async function tryUnlock(){
@@ -983,7 +1020,7 @@ document.addEventListener('visibilitychange',()=>{
 function openPin(){
   const on=vaultOn();$('p-off').hidden=on;$('p-on-box').hidden=!on;$('p-msg').textContent='';
   ['p-new','p-new2','p-cur'].forEach(i=>$(i).value='');
-  $('p-info').textContent=on?'O PIN está ligado. A app bloqueia sozinha depois de 2 minutos fora do ecrã.':'Com PIN, os exames e a chave do GitHub ficam cifrados neste aparelho e a app pede o PIN ao abrir. Cada aparelho tem o seu PIN. Use 6 dígitos ou mais.';
+  $('p-info').textContent=on?'O PIN está ligado e vale para todos os aparelhos ligados à sincronização. A app bloqueia sozinha depois de 2 minutos fora do ecrã.':'Defina o PIN aqui, uma só vez. Com a sincronização ligada, os outros aparelhos pedem-no na próxima sincronização. Os exames e a chave ficam cifrados em cada aparelho. Use 6 dígitos ou mais.';
   $('pdlg').showModal();
 }
 $('p-close').onclick=()=>$('pdlg').close();
@@ -991,15 +1028,14 @@ $('p-on').onclick=async()=>{
   const a=$('p-new').value,b=$('p-new2').value;
   if(!/^\d{4,8}$/.test(a)){$('p-msg').textContent='O PIN tem de ter 4 a 8 dígitos.';return}
   if(a!==b){$('p-msg').textContent='Os dois PIN não coincidem.';return}
-  const salt=crypto.getRandomValues(new Uint8Array(16));
-  VAULT={key:await deriveKey(a,salt),salt};persist();await pq;
+  await setNewPin(a);
   localStorage.removeItem('tkd-exames-v1');
   $('p-msg').textContent='PIN ativado.';setTimeout(()=>{$('pdlg').close();rerender()},700);
 };
 $('p-lock').onclick=lockNow;
 $('p-disable').onclick=async()=>{
   try{await openVault($('p-cur').value)}catch(e){$('p-msg').textContent='PIN errado.';return}
-  VAULT={key:null,salt:null};localStorage.removeItem(VK);persist();
+  VAULT={key:null,salt:null};localStorage.removeItem(VK);delete SYNC.pinAck;SYNC.pin={off:true,t:Date.now()};persist();scheduleSync(500);
   $('p-msg').textContent='PIN desligado.';setTimeout(()=>{$('pdlg').close();rerender()},700);
 };
 
